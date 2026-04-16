@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RoboTech 2026 - Login</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #0A0E1A; color: #fff; }
+    .card { text-align: center; background: #0f1629; border: 1px solid rgba(13,127,242,0.3); border-radius: 20px; padding: 48px 40px; max-width: 400px; }
+    .spinner { width: 40px; height: 40px; border: 3px solid rgba(13,127,242,0.2); border-top-color: #0d7ff2; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .success { color: #34d399; font-size: 48px; }
+    .error { color: #f87171; font-size: 48px; }
+    p { color: #94a3b8; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="spinner"></div>
+    <h2>Procesando login...</h2>
+    <p>Espera un momento.</p>
+  </div>
+  <script>
+    (function() {
+      var params = new URLSearchParams(window.location.search);
+      var code = params.get('code');
+      var stateRaw = params.get('state') || '';
+
+      // state contiene: loginId|gasExecUrl (codificado)
+      var parts = stateRaw.split('|');
+      var loginId = parts[0] || '';
+      var gasUrl = '';
+      try { gasUrl = decodeURIComponent(parts[1] || ''); } catch(e) {}
+
+      if (!code) {
+        showResult(false, 'No se recibió código de autorización.');
+        return;
+      }
+
+      // Intentar enviar el código al opener via postMessage
+      var sent = false;
+      if (window.opener) {
+        try {
+          window.opener.postMessage({
+            type: 'robotech-oauth',
+            code: code,
+            loginId: loginId
+          }, '*');
+          sent = true;
+          showResult(true, 'Sesión iniciada correctamente.');
+          setTimeout(function() { window.close(); }, 2000);
+        } catch(e) {
+          // postMessage falló, usar fallback
+        }
+      }
+
+      if (!sent && gasUrl) {
+        // Fallback: enviar code al servidor GAS via fetch (no navega, no multi-cuenta)
+        var fetchUrl = gasUrl + '?processCode=1'
+          + '&code=' + encodeURIComponent(code)
+          + '&loginId=' + encodeURIComponent(loginId);
+
+        // Usar imagen para evitar CORS (el request se hace, GAS procesa aunque la "imagen" falle)
+        var img = new Image();
+        img.onload = img.onerror = function() {
+          showResult(true, 'Sesión iniciada. Puedes cerrar esta ventana.');
+          setTimeout(function() { window.close(); }, 2000);
+        };
+        img.src = fetchUrl;
+      } else if (!sent) {
+        showResult(false, 'Error: no se pudo completar el proceso.');
+      }
+
+      function showResult(ok, msg) {
+        document.getElementById('card').innerHTML =
+          '<div class="' + (ok ? 'success' : 'error') + '">' + (ok ? '&#9989;' : '&#10060;') + '</div>' +
+          '<h2>' + (ok ? '¡Listo!' : 'Error') + '</h2>' +
+          '<p>' + msg + '</p>' +
+          '<p style="color:#64748b;font-size:12px;margin-top:16px;">Esta ventana se cerrará automáticamente...</p>';
+      }
+    })();
+  </script>
+</body>
+</html>
